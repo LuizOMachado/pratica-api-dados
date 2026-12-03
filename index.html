@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard E-commerce - Consumo de API</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 900px;
+      margin: 30px auto;
+      padding: 0 15px;
+      background-color: #f4f6f8;
+      color: #222;
+    }
+    h1, h2 { color: #1a202c; }
+    .aviso-erro {
+      display: none;
+      background: #fee2e2;
+      color: #991b1b;
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 20px;
+    }
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 15px;
+      margin-bottom: 25px;
+    }
+    .card {
+      background: #fff;
+      padding: 16px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+    }
+    .card span {
+      display: block;
+      font-size: 0.85rem;
+      color: #666;
+    }
+    .card strong {
+      display: block;
+      font-size: 1.35rem;
+      margin-top: 6px;
+      color: #0f172a;
+    }
+    .secao {
+      background: #fff;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+      margin-bottom: 25px;
+    }
+    input, button {
+      padding: 8px 12px;
+      font-size: 1rem;
+    }
+    button {
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Painel Analítico de E-commerce</h1>
+
+  <div id="alerta-api" class="aviso-erro">
+    Não foi possível conectar à API. Verifique se o <strong>uvicorn main:app --reload</strong> está rodando no terminal.
+  </div>
+
+  <div class="grid-cards">
+    <div class="card">
+      <span>Faturamento Total</span>
+      <strong id="kpi-faturamento">Carregando...</strong>
+    </div>
+    <div class="card">
+      <span>Pedidos Válidos</span>
+      <strong id="kpi-pedidos">Carregando...</strong>
+    </div>
+    <div class="card">
+      <span>Ticket Médio</span>
+      <strong id="kpi-ticket">Carregando...</strong>
+    </div>
+    <div class="card">
+      <span>Taxa de Cancelamento</span>
+      <strong id="kpi-cancelamento">Carregando...</strong>
+    </div>
+    <div class="card">
+      <span>Dia de Pico</span>
+      <strong id="pico-dia">Carregando...</strong>
+    </div>
+    <div class="card">
+      <span>Horário de Pico</span>
+      <strong id="pico-hora">Carregando...</strong>
+    </div>
+  </div>
+
+  <div class="secao">
+    <h2>Consultar Vendas por País</h2>
+    <input type="text" id="input-pais" placeholder="Ex: France, Germany, EIRE" />
+    <button onclick="buscarPais()">Buscar</button>
+    <p id="resultado-pais">Digite um país acima e clique em buscar.</p>
+  </div>
+
+  <div class="secao">
+    <h2>Evolução Mensal do Faturamento (£)</h2>
+    <canvas id="grafico-mensal" height="100"></canvas>
+  </div>
+
+  <script>
+    const API_URL = "http://127.0.0.1:8000";
+
+    function formatarMoeda(valor) {
+      return valor.toLocaleString("pt-BR", { style: "currency", currency: "GBP" });
+    }
+
+    async function carregarDashboard() {
+      try {
+        const resKpis = await fetch(`${API_URL}/kpis`);
+        const kpis = await resKpis.json();
+        document.getElementById("kpi-faturamento").innerText = formatarMoeda(kpis.faturamento_total);
+        document.getElementById("kpi-pedidos").innerText = kpis.total_pedidos.toLocaleString("pt-BR");
+        document.getElementById("kpi-ticket").innerText = formatarMoeda(kpis.ticket_medio);
+
+        const resCanc = await fetch(`${API_URL}/cancelamentos`);
+        const canc = await resCanc.json();
+        document.getElementById("kpi-cancelamento").innerText =
+          `${canc.taxa_cancelamento_percentual}% (${canc.pedidos_cancelados} pedidos)`;
+
+        const resPicos = await fetch(`${API_URL}/picos`);
+        const picos = await resPicos.json();
+        document.getElementById("pico-dia").innerText =
+          `${picos.dia_pico.dia} (${picos.dia_pico.pedidos} ped.)`;
+        document.getElementById("pico-hora").innerText =
+          `${picos.hora_pico.hora} (${picos.hora_pico.pedidos} ped.)`;
+
+        const resMensal = await fetch(`${API_URL}/evolucao-mensal`);
+        const mensal = await resMensal.json();
+        desenharGrafico(mensal);
+
+      } catch (erro) {
+        console.error("Erro ao conectar com o backend:", erro);
+        document.getElementById("alerta-api").style.display = "block";
+      }
+    }
+
+    async function buscarPais() {
+      const paisDigitado = document.getElementById("input-pais").value.trim();
+      const campoResultado = document.getElementById("resultado-pais");
+
+      if (!paisDigitado) {
+        campoResultado.innerText = "Por favor, digite o nome de um país.";
+        return;
+      }
+
+      try {
+        const resposta = await fetch(`${API_URL}/vendas/pais/${encodeURIComponent(paisDigitado)}`);
+        const dados = await resposta.json();
+
+        if (dados.encontrado) {
+          campoResultado.innerHTML =
+            `<strong>${dados.pais}:</strong> Faturamento de ${formatarMoeda(dados.faturamento)} em ${dados.pedidos} pedidos.`;
+        } else {
+          campoResultado.innerText = `Nenhum registro encontrado para "${paisDigitado}".`;
+        }
+      } catch (erro) {
+        campoResultado.innerText = "Erro ao consultar a API. Verifique se o servidor está ativo.";
+      }
+    }
+
+    function desenharGrafico(listaMensal) {
+      const meses = listaMensal.map(item => item.mes);
+      const valores = listaMensal.map(item => item.faturamento);
+
+      const ctx = document.getElementById("grafico-mensal").getContext("2d");
+      new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: meses,
+          datasets: [{
+            label: "Faturamento Mensal (£)",
+            data: valores,
+            backgroundColor: "#2563eb"
+          }]
+        }
+      });
+    }
+
+    carregarDashboard();
+  </script>
+</body>
+</html>
