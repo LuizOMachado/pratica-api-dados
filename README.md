@@ -5,10 +5,12 @@ Este projeto foi desenvolvido como método de estudo prático para unir análise
 ## O que foi praticado no projeto
 
 - **Diagnóstico e limpeza de dados:** inspeção de colunas, tipos, valores nulos, preços zerados e quantidades negativas antes de definir os filtros.
-- **Separação de responsabilidades:** isolamento da lógica de cálculo e manipulação de tabelas (`servicos_dados.py`) da camada de rotas HTTP (`main.py`).
+- **Separação de responsabilidades:** isolamento da lógica de cálculo e manipulação de tabelas (`servicos_dados.py`) da camada de rotas HTTP e contratos (`main.py`).
 - **Performance no servidor:** leitura do CSV, filtragem e extração de colunas de data executadas uma única vez na inicialização do servidor em memória RAM, evitando reprocessamento a cada requisição.
-- **Criação de endpoints REST:** configuração de rotas fixas e dinâmicas (parâmetros de URL), conversão de tipos do Pandas para tipos nativos do Python e liberação de CORS para acesso pelo navegador.
-- **Consumo assíncrono no frontend:** uso de `fetch()` e `async/await` em JavaScript puro para buscar os dados da API e desenhar um gráfico mensal com Chart.js.
+- **Criação de endpoints REST e filtros:** configuração de rotas fixas, parâmetros de caminho (`Path Parameters` em `/vendas/pais/{pais}`) e parâmetros de consulta opcionais com validação de limites (`Query` em `/produtos/top`).
+- **Contratos de dados com Pydantic:** definição de modelos tipados (`BaseModel` e `response_model`) para validar os tipos de saída e gerar os schemas completos na documentação automática (`/docs`).
+- **Tratamento semântico de erros HTTP:** uso de `HTTPException` para devolver status `404 Not Found` quando um país ou filtro não retorna registros, além de validação automática `422 Unprocessable Entity` para parâmetros fora do intervalo permitido.
+- **Consumo assíncrono no frontend:** uso de `fetch()`, `async/await`, `URLSearchParams` e verificação de status (`response.ok`) em JavaScript puro para alimentar indicadores, tabela dinâmica de produtos e gráfico mensal com Chart.js.
 - **Controle de versão com Git:** organização de commits separados por arquivo, criação de `.gitignore` para barrar `venv/` e `__pycache__/` e registro de dependências no `requirements.txt`.
 
 ## Sobre a Base de Dados
@@ -34,6 +36,7 @@ Análises para esse conjunto de dados podem incluir séries temporais, agrupamen
 No arquivo `servicos_dados.py`, foram definidas as seguintes regras antes de calcular os indicadores:
 
 - **Manutenção de registros sem `CustomerID`:** cerca de 24,94% das vendas válidas (132.220 linhas) não possuem identificação do cliente, mas representam £ 1.754.294,65 (16,46% do faturamento total). Esses registros foram mantidos para não distorcer a receita real da loja.
+- **Tratamento de descrições ausentes:** valores nulos na coluna `Description` são preenchidos com `"Sem descrição"` antes dos agrupamentos para evitar que o `groupby` do Pandas descarte vendas válidas ao montar o ranking de produtos.
 - **Contagem de cancelamentos:** notas fiscais que começam com a letra `C` no `InvoiceNo` (3.836 pedidos, totalizando £ 896.812,49) são separadas antes da limpeza principal para calcular a taxa de cancelamento (16,12%).
 - **Filtro de vendas válidas:** o DataFrame principal (`df_limpo`) mantém apenas linhas com `Quantity > 0` e `UnitPrice > 0`. Isso resulta em 530.104 itens vendidos em 19.960 pedidos (£ 10.666.684,54 de faturamento total e ticket médio de £ 534,40).
 - **Limpeza de memória:** após extrair os dados de cancelamento e gerar a tabela limpa, o DataFrame original (`df`) é removido da memória com `del df`.
@@ -43,9 +46,9 @@ No arquivo `servicos_dados.py`, foram definidas as seguintes regras antes de cal
 ```text
 Pratica-API/
 ├── analise_base.py      # Script exploratório inicial para diagnóstico da base
-├── servicos_dados.py    # Carga do CSV, limpeza e funções de análise com Pandas
-├── main.py              # Servidor FastAPI, configuração de CORS e rotas GET
-├── index.html           # Página web que consome a API e exibe os gráficos
+├── servicos_dados.py    # Carga do CSV, limpeza e funções de agregação com Pandas
+├── main.py              # Servidor FastAPI, modelos Pydantic, CORS, tratamento de erros e rotas
+├── index.html           # Página web que consome a API e exibe KPIs, tabelas e gráfico
 ├── data.csv             # Base de dados de transações (Online Retail)
 ├── requirements.txt     # Dependências e versões do ambiente virtual
 └── .gitignore           # Regras para ignorar venv/, __pycache__/ e arquivos *.pyc
@@ -62,15 +65,16 @@ Com o servidor rodando em `http://127.0.0.1:8000`, os seguintes endpoints ficam 
 | `GET` | `/evolucao-mensal` | Lista cronológica (`2010-12` a `2011-12`) com faturamento e pedidos por mês. |
 | `GET` | `/picos` | Dia da semana e horário com maior número de pedidos, além das listas completas por dia e hora. |
 | `GET` | `/cancelamentos` | Quantidade de pedidos válidos, cancelados, taxa percentual e valor total cancelado. |
-| `GET` | `/vendas/pais/{pais}` | Faturamento e total de pedidos filtrados pelo país informado na URL (ex: `/vendas/pais/France`). |
+| `GET` | `/vendas/pais/{pais}` | Faturamento e total de pedidos filtrados pelo país informado na URL (retorna `404` se não existir). |
+| `GET` | `/produtos/top` | Ranking dos produtos mais rentáveis; aceita os query parameters opcionais `limite` (1 a 50, padrão 5) e `pais`. |
 
-Com o servidor ligado, também é possível testar todas as rotas pela interface automática do FastAPI em `http://127.0.0.1:8000/docs`.
+Com o servidor ligado, também é possível testar todas as rotas e inspecionar os schemas Pydantic pela interface automática do FastAPI em `http://127.0.0.1:8000/docs`.
 
 ## Tecnologias utilizadas
 
 - Python 3
 - Pandas e NumPy
-- FastAPI e Uvicorn
+- FastAPI, Pydantic e Uvicorn
 - HTML, CSS e JavaScript (Fetch API)
 - Chart.js
 - Git e GitHub
@@ -106,4 +110,4 @@ pip install -r requirements.txt
 uvicorn main:app --reload
 ```
 
-5. Com o terminal rodando o Uvicorn, abra o arquivo `index.html` no navegador para visualizar os indicadores, o gráfico mensal e fazer consultas por país.
+5. Com o terminal rodando o Uvicorn, abra o arquivo `index.html` no navegador para visualizar os indicadores, o gráfico mensal, o ranking de produtos e fazer consultas por país.
