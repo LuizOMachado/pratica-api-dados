@@ -26,7 +26,6 @@ A base bruta contém 541.909 registros e 8 colunas (`InvoiceNo`, `StockCode`, `D
 ### Agradecimentos
 De acordo com o Repositório de Aprendizado de Máquina da UCI, esses dados foram disponibilizados pelo Dr. Daqing Chen, Diretor do grupo de Análise Pública (`chend@lsbu.ac.uk`), School of Engineering, London South Bank University, London SE1 0AA, Reino Unido.
 
-Imagem de stocksnap.io.
 
 ### Inspiração
 Análises para esse conjunto de dados podem incluir séries temporais, agrupamento, classificação e mais.
