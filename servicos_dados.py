@@ -1,33 +1,25 @@
 import pandas as pd
 
-# 1. CARREGAMENTO E PREPARAÇÃO
 df = pd.read_csv("data.csv", encoding="latin1")
 
-# Captura os cancelamentos ANTES de filtrar a tabela (notas iniciadas com 'C')
 notas_canceladas = df[df["InvoiceNo"].astype(str).str.startswith("C")]
 qtd_pedidos_cancelados = int(notas_canceladas["InvoiceNo"].nunique())
 valor_cancelado = float((notas_canceladas["Quantity"].abs() * notas_canceladas["UnitPrice"]).sum())
 del notas_canceladas
 
-# Mantém apenas vendas reais (quantidade e preço maiores que zero)
 df_limpo = df[(df["Quantity"] > 0) & (df["UnitPrice"] > 0)].copy()
-del df  # Libera a tabela bruta da memória RAM
+del df
 
-# Cria colunas auxiliares já prontas para acelerar as consultas da API
 df_limpo["TotalPrice"] = df_limpo["Quantity"] * df_limpo["UnitPrice"]
 df_limpo["InvoiceDate"] = pd.to_datetime(df_limpo["InvoiceDate"])
 df_limpo["Country"] = df_limpo["Country"].str.strip()
+df_limpo["Description"] = df_limpo["Description"].fillna("Sem descrição").str.strip()
 df_limpo["AnoMes"] = df_limpo["InvoiceDate"].dt.to_period("M").astype(str)
 df_limpo["DiaNum"] = df_limpo["InvoiceDate"].dt.dayofweek
 df_limpo["Hora"] = df_limpo["InvoiceDate"].dt.hour
 
 
-
-# 2. AS 5 FUNÇÕES DE NEGÓCIO
-
-
 def obter_kpis_gerais() -> dict:
-    """Pergunta 1: Faturamento total e ticket médio."""
     faturamento = float(df_limpo["TotalPrice"].sum())
     pedidos = int(df_limpo["InvoiceNo"].nunique())
     ticket_medio = faturamento / pedidos if pedidos > 0 else 0.0
@@ -39,31 +31,23 @@ def obter_kpis_gerais() -> dict:
     }
 
 
-def faturamento_por_pais(pais: str) -> dict:
-    """Pergunta 2: Faturamento filtrando por um país específico."""
+def faturamento_por_pais(pais: str) -> dict | None:
     filtrado = df_limpo[df_limpo["Country"].str.lower() == pais.strip().lower()]
 
     if filtrado.empty:
-        return {
-            "pais": pais,
-            "encontrado": False,
-            "faturamento": 0.0,
-            "pedidos": 0,
-        }
+        return None
 
     faturamento = float(filtrado["TotalPrice"].sum())
     pedidos = int(filtrado["InvoiceNo"].nunique())
 
     return {
-        "pais": filtrado["Country"].iloc[0],
-        "encontrado": True,
+        "pais": str(filtrado["Country"].iloc[0]),
         "faturamento": round(faturamento, 2),
         "pedidos": pedidos,
     }
 
 
-def evolucao_mensal() -> list:
-    """Pergunta 3: Evolução mensal do faturamento."""
+def evolucao_mensal() -> list[dict]:
     agrupado = (
         df_limpo.groupby("AnoMes")
         .agg(faturamento=("TotalPrice", "sum"), pedidos=("InvoiceNo", "nunique"))
@@ -73,7 +57,7 @@ def evolucao_mensal() -> list:
 
     return [
         {
-            "mes": row["AnoMes"],
+            "mes": str(row["AnoMes"]),
             "faturamento": round(float(row["faturamento"]), 2),
             "pedidos": int(row["pedidos"]),
         }
@@ -82,7 +66,6 @@ def evolucao_mensal() -> list:
 
 
 def horarios_e_dias_pico() -> dict:
-    """Pergunta 4: Horários e dias de pico."""
     dias_pt = {
         0: "Segunda-feira",
         1: "Terça-feira",
@@ -93,7 +76,6 @@ def horarios_e_dias_pico() -> dict:
         6: "Domingo",
     }
 
-    # Agrupamento por dia da semana
     por_dia = (
         df_limpo.groupby("DiaNum")
         .agg(pedidos=("InvoiceNo", "nunique"), faturamento=("TotalPrice", "sum"))
@@ -109,7 +91,6 @@ def horarios_e_dias_pico() -> dict:
     ]
     dia_pico = max(resumo_dias, key=lambda x: x["pedidos"])
 
-    # Agrupamento por hora do dia
     por_hora = (
         df_limpo.groupby("Hora")
         .agg(pedidos=("InvoiceNo", "nunique"), faturamento=("TotalPrice", "sum"))
@@ -134,7 +115,6 @@ def horarios_e_dias_pico() -> dict:
 
 
 def taxa_cancelamento() -> dict:
-    """Pergunta 5: Taxa de cancelamento."""
     pedidos_validos = int(df_limpo["InvoiceNo"].nunique())
     total_operacoes = pedidos_validos + qtd_pedidos_cancelados
     taxa_pct = (qtd_pedidos_cancelados / total_operacoes * 100) if total_operacoes > 0 else 0.0
@@ -145,3 +125,34 @@ def taxa_cancelamento() -> dict:
         "taxa_cancelamento_percentual": round(taxa_pct, 2),
         "valor_total_cancelado": round(valor_cancelado, 2),
     }
+
+
+def top_produtos(limite: int = 5, pais: str | None = None) -> list[dict] | None:
+    base = df_limpo
+
+    if pais:
+        base = base[base["Country"].str.lower() == pais.strip().lower()]
+        if base.empty:
+            return None
+
+    agrupado = (
+        base.groupby(["StockCode", "Description"], as_index=False)
+        .agg(
+            quantidade_vendida=("Quantity", "sum"),
+            faturamento=("TotalPrice", "sum"),
+            pedidos=("InvoiceNo", "nunique"),
+        )
+        .sort_values("faturamento", ascending=False)
+        .head(limite)
+    )
+
+    return [
+        {
+            "codigo": str(row["StockCode"]),
+            "produto": str(row["Description"]),
+            "quantidade_vendida": int(row["quantidade_vendida"]),
+            "faturamento": round(float(row["faturamento"]), 2),
+            "pedidos": int(row["pedidos"]),
+        }
+        for _, row in agrupado.iterrows()
+    ]
