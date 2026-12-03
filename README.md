@@ -79,7 +79,7 @@ Com o servidor ligado, também é possível testar todas as rotas pela interface
 
 1. Clone o repositório e entre na pasta:
 ```bash
-git clone [https://github.com/SEU-USUARIO/pratica-api-dados.git](https://github.com/SEU-USUARIO/pratica-api-dados.git)
+git clone [https://github.com/LuizOMachado/pratica-api-dados.git](https://github.com/LuizOMachado/pratica-api-dados.git)
 cd pratica-api-dados
 ```
 
