@@ -55,9 +55,18 @@
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
       margin-bottom: 25px;
     }
+    .filtros {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
     input, button {
       padding: 8px 12px;
       font-size: 1rem;
+    }
+    input[type="number"] {
+      width: 90px;
     }
     button {
       cursor: pointer;
@@ -65,6 +74,21 @@
       color: #fff;
       border: none;
       border-radius: 4px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 0.95rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    th {
+      background-color: #f8fafc;
+      color: #334155;
     }
   </style>
 </head>
@@ -105,9 +129,33 @@
 
   <div class="secao">
     <h2>Consultar Vendas por País</h2>
-    <input type="text" id="input-pais" placeholder="Ex: France, Germany, EIRE" />
-    <button onclick="buscarPais()">Buscar</button>
+    <div class="filtros">
+      <input type="text" id="input-pais" placeholder="Ex: France, Germany, EIRE" />
+      <button onclick="buscarPais()">Buscar</button>
+    </div>
     <p id="resultado-pais">Digite um país acima e clique em buscar.</p>
+  </div>
+
+  <div class="secao">
+    <h2>Ranking de Produtos Mais Rentáveis</h2>
+    <div class="filtros">
+      <input type="number" id="input-limite-produtos" value="5" min="1" max="50" title="Limite (1 a 50)" />
+      <input type="text" id="input-pais-produtos" placeholder="Filtrar por país (opcional)" />
+      <button onclick="carregarTopProdutos()">Filtrar</button>
+    </div>
+    <p id="mensagem-produtos"></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Código</th>
+          <th>Produto</th>
+          <th>Qtd. Vendida</th>
+          <th>Pedidos</th>
+          <th>Faturamento</th>
+        </tr>
+      </thead>
+      <tbody id="tabela-produtos-corpo"></tbody>
+    </table>
   </div>
 
   <div class="secao">
@@ -146,6 +194,8 @@
         const mensal = await resMensal.json();
         desenharGrafico(mensal);
 
+        await carregarTopProdutos();
+
       } catch (erro) {
         console.error("Erro ao conectar com o backend:", erro);
         document.getElementById("alerta-api").style.display = "block";
@@ -165,14 +215,53 @@
         const resposta = await fetch(`${API_URL}/vendas/pais/${encodeURIComponent(paisDigitado)}`);
         const dados = await resposta.json();
 
-        if (dados.encontrado) {
+        if (resposta.ok) {
           campoResultado.innerHTML =
             `<strong>${dados.pais}:</strong> Faturamento de ${formatarMoeda(dados.faturamento)} em ${dados.pedidos} pedidos.`;
         } else {
-          campoResultado.innerText = `Nenhum registro encontrado para "${paisDigitado}".`;
+          campoResultado.innerText = dados.detail;
         }
       } catch (erro) {
         campoResultado.innerText = "Erro ao consultar a API. Verifique se o servidor está ativo.";
+      }
+    }
+
+    async function carregarTopProdutos() {
+      const limite = document.getElementById("input-limite-produtos").value || 5;
+      const pais = document.getElementById("input-pais-produtos").value.trim();
+      const msgProdutos = document.getElementById("mensagem-produtos");
+      const corpoTabela = document.getElementById("tabela-produtos-corpo");
+
+      const params = new URLSearchParams();
+      params.append("limite", limite);
+      if (pais) {
+        params.append("pais", pais);
+      }
+
+      try {
+        const resposta = await fetch(`${API_URL}/produtos/top?${params.toString()}`);
+        const dados = await resposta.json();
+
+        if (!resposta.ok) {
+          corpoTabela.innerHTML = "";
+          msgProdutos.innerText = typeof dados.detail === "string"
+            ? dados.detail
+            : "Parâmetros inválidos. Informe um limite entre 1 e 50.";
+          return;
+        }
+
+        msgProdutos.innerText = "";
+        corpoTabela.innerHTML = dados.map(item => `
+          <tr>
+            <td>${item.codigo}</td>
+            <td>${item.produto}</td>
+            <td>${item.quantidade_vendida.toLocaleString("pt-BR")}</td>
+            <td>${item.pedidos.toLocaleString("pt-BR")}</td>
+            <td>${formatarMoeda(item.faturamento)}</td>
+          </tr>
+        `).join("");
+      } catch (erro) {
+        msgProdutos.innerText = "Erro ao carregar o ranking de produtos.";
       }
     }
 
