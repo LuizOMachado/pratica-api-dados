@@ -1,4 +1,3 @@
-import pandas as pd
 import pytest
 
 from servicos_dados import (
@@ -6,125 +5,9 @@ from servicos_dados import (
     faturamento_por_pais,
     horarios_e_dias_pico,
     obter_kpis_gerais,
-    preparar_dados,
     taxa_cancelamento,
     top_produtos,
 )
-
-
-def criar_df_sintetico() -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            # Válidos (4 linhas, 3 pedidos: 5001, 5002, 5003)
-            {
-                "InvoiceNo": "5001",
-                "StockCode": "A1",
-                "Description": "  Caneca Azul  ",
-                "Quantity": 2,
-                "InvoiceDate": "2011-01-03 09:15:00",  # Segunda-feira
-                "UnitPrice": 10.0,
-                "CustomerID": 101.0,
-                "Country": "  United Kingdom  ",
-            },
-            {
-                "InvoiceNo": "5001",
-                "StockCode": "B2",
-                "Description": None,  # Deve virar "Sem descrição"
-                "Quantity": 1,
-                "InvoiceDate": "2011-01-03 09:30:00",  # Segunda-feira
-                "UnitPrice": 30.0,
-                "CustomerID": 101.0,
-                "Country": "United Kingdom",
-            },
-            {
-                "InvoiceNo": "5002",
-                "StockCode": "A1",
-                "Description": "Caneca Azul",
-                "Quantity": 3,
-                "InvoiceDate": "2011-01-03 14:00:00",  # Segunda-feira
-                "UnitPrice": 10.0,
-                "CustomerID": None,  # Sem CustomerID, deve ser mantido
-                "Country": "France",
-            },
-            {
-                "InvoiceNo": "5003",
-                "StockCode": "C3",
-                "Description": "Vela",
-                "Quantity": 4,
-                "InvoiceDate": "2011-02-03 14:10:00",  # Quinta-feira
-                "UnitPrice": 5.0,
-                "CustomerID": 202.0,
-                "Country": "France",
-            },
-            # Cancelamento (2 linhas no mesmo InvoiceNo -> 1 pedido cancelado, total 25.0)
-            {
-                "InvoiceNo": "C5004",
-                "StockCode": "A1",
-                "Description": "Caneca Azul",
-                "Quantity": -2,
-                "InvoiceDate": "2011-02-03 15:00:00",
-                "UnitPrice": 10.0,
-                "CustomerID": 101.0,
-                "Country": "United Kingdom",
-            },
-            {
-                "InvoiceNo": "C5004",
-                "StockCode": "C3",
-                "Description": "Vela",
-                "Quantity": -1,
-                "InvoiceDate": "2011-02-03 15:00:00",
-                "UnitPrice": 5.0,
-                "CustomerID": 101.0,
-                "Country": "United Kingdom",
-            },
-            # Inválidos que devem ser descartados (e não entram em cancelamentos)
-            {
-                "InvoiceNo": "5005",
-                "StockCode": "D4",
-                "Description": "Brinde",
-                "Quantity": 1,
-                "InvoiceDate": "2011-02-04 10:00:00",
-                "UnitPrice": 0.0,
-                "CustomerID": 101.0,
-                "Country": "France",
-            },
-            {
-                "InvoiceNo": "5006",
-                "StockCode": "E5",
-                "Description": "Ajuste",
-                "Quantity": 0,
-                "InvoiceDate": "2011-02-04 11:00:00",
-                "UnitPrice": 12.0,
-                "CustomerID": 101.0,
-                "Country": "France",
-            },
-            {
-                "InvoiceNo": "5007",
-                "StockCode": "F6",
-                "Description": "Quantidade negativa sem C",
-                "Quantity": -3,
-                "InvoiceDate": "2011-02-04 12:00:00",
-                "UnitPrice": 8.0,
-                "CustomerID": 101.0,
-                "Country": "France",
-            },
-            {
-                "InvoiceNo": "5008",
-                "StockCode": "G7",
-                "Description": "Preço negativo",
-                "Quantity": 2,
-                "InvoiceDate": "2011-02-04 13:00:00",
-                "UnitPrice": -4.0,
-                "CustomerID": 101.0,
-                "Country": "France",
-            },
-        ]
-    )
-
-
-@pytest.fixture
-def dados_exemplo():
-    return preparar_dados(criar_df_sintetico())
 
 
 def test_limpeza_remove_invalidos_e_trata_textos(dados_exemplo):
@@ -169,14 +52,17 @@ def test_taxa_cancelamento_agrupa_por_pedido(dados_exemplo):
     }
 
 
-def test_faturamento_por_pais_ignora_maiusculas_e_espacos(dados_exemplo):
+@pytest.mark.parametrize(
+    "entrada, esperado",
+    [
+        ("  fRaNcE  ", {"pais": "France", "faturamento": 50.0, "pedidos": 2}),
+        ("united kingdom", {"pais": "United Kingdom", "faturamento": 50.0, "pedidos": 1}),
+    ],
+)
+def test_faturamento_por_pais_ignora_maiusculas_e_espacos(dados_exemplo, entrada, esperado):
     df_limpo, _, _ = dados_exemplo
 
-    assert faturamento_por_pais("  fRaNcE  ", df_limpo) == {
-        "pais": "France",
-        "faturamento": 50.0,
-        "pedidos": 2,
-    }
+    assert faturamento_por_pais(entrada, df_limpo) == esperado
 
 
 def test_faturamento_por_pais_inexistente_retorna_none(dados_exemplo):

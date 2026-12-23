@@ -1,83 +1,4 @@
-import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
-
-import servicos_dados
-from main import app
-
-
-def criar_df_sintetico() -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "InvoiceNo": "5001",
-                "StockCode": "A1",
-                "Description": "  Caneca Azul  ",
-                "Quantity": 2,
-                "InvoiceDate": "2011-01-03 09:15:00",  # Segunda-feira
-                "UnitPrice": 10.0,
-                "CustomerID": 101.0,
-                "Country": "  United Kingdom  ",
-            },
-            {
-                "InvoiceNo": "5001",
-                "StockCode": "B2",
-                "Description": None,
-                "Quantity": 1,
-                "InvoiceDate": "2011-01-03 09:30:00",  # Segunda-feira
-                "UnitPrice": 30.0,
-                "CustomerID": 101.0,
-                "Country": "United Kingdom",
-            },
-            {
-                "InvoiceNo": "5002",
-                "StockCode": "A1",
-                "Description": "Caneca Azul",
-                "Quantity": 3,
-                "InvoiceDate": "2011-01-03 14:00:00",  # Segunda-feira
-                "UnitPrice": 10.0,
-                "CustomerID": None,
-                "Country": "France",
-            },
-            {
-                "InvoiceNo": "5003",
-                "StockCode": "C3",
-                "Description": "Vela",
-                "Quantity": 4,
-                "InvoiceDate": "2011-02-03 14:10:00",  # Quinta-feira
-                "UnitPrice": 5.0,
-                "CustomerID": 202.0,
-                "Country": "France",
-            },
-            {
-                "InvoiceNo": "C5004",
-                "StockCode": "A1",
-                "Description": "Caneca Azul",
-                "Quantity": -2,
-                "InvoiceDate": "2011-02-03 15:00:00",
-                "UnitPrice": 10.0,
-                "CustomerID": 101.0,
-                "Country": "United Kingdom",
-            },
-            {
-                "InvoiceNo": "C5004",
-                "StockCode": "C3",
-                "Description": "Vela",
-                "Quantity": -1,
-                "InvoiceDate": "2011-02-03 15:00:00",
-                "UnitPrice": 5.0,
-                "CustomerID": 101.0,
-                "Country": "United Kingdom",
-            },
-        ]
-    )
-
-
-@pytest.fixture
-def client(monkeypatch):
-    dados_exemplo = servicos_dados.preparar_dados(criar_df_sintetico())
-    monkeypatch.setattr(servicos_dados, "_obter_dados_padrao", lambda: dados_exemplo)
-    return TestClient(app)
 
 
 def test_raiz_retorna_status_ativo(client):
@@ -138,15 +59,18 @@ def test_cancelamentos_retorna_indicadores(client):
     }
 
 
-def test_vendas_por_pais_existente(client):
-    resposta = client.get("/vendas/pais/france")
+@pytest.mark.parametrize(
+    "pais_url, esperado",
+    [
+        ("france", {"pais": "France", "faturamento": 50.0, "pedidos": 2}),
+        ("UNITED KINGDOM", {"pais": "United Kingdom", "faturamento": 50.0, "pedidos": 1}),
+    ],
+)
+def test_vendas_por_pais_existente(client, pais_url, esperado):
+    resposta = client.get(f"/vendas/pais/{pais_url}")
 
     assert resposta.status_code == 200
-    assert resposta.json() == {
-        "pais": "France",
-        "faturamento": 50.0,
-        "pedidos": 2,
-    }
+    assert resposta.json() == esperado
 
 
 def test_vendas_por_pais_inexistente_retorna_404(client):
@@ -207,18 +131,18 @@ def test_top_produtos_pais_inexistente_retorna_404(client):
     assert resposta.json() == {"detail": "Nenhum produto encontrado para o país 'Brazil'."}
 
 
-def test_top_produtos_limite_zero_retorna_422(client):
-    resposta = client.get("/produtos/top", params={"limite": 0})
-    assert resposta.status_code == 422
+@pytest.mark.parametrize("limite_valido", [1, 5, 50])
+def test_top_produtos_limites_validos(client, limite_valido):
+    resposta = client.get("/produtos/top", params={"limite": limite_valido})
+
+    assert resposta.status_code == 200
+    assert len(resposta.json()) == min(limite_valido, 3)
 
 
-def test_top_produtos_limite_acima_de_50_retorna_422(client):
-    resposta = client.get("/produtos/top", params={"limite": 51})
-    assert resposta.status_code == 422
+@pytest.mark.parametrize("limite_invalido", [0, -1, 51, "abc"])
+def test_top_produtos_limite_invalido_retorna_422(client, limite_invalido):
+    resposta = client.get("/produtos/top", params={"limite": limite_invalido})
 
-
-def test_top_produtos_limite_texto_retorna_422(client):
-    resposta = client.get("/produtos/top", params={"limite": "abc"})
     assert resposta.status_code == 422
 
 
