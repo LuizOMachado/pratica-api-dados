@@ -1,3 +1,8 @@
 venv/
 __pycache__/
 *.pyc
+
+# Testes e cobertura
+.pytest_cache/
+.coverage
+htmlcov/
