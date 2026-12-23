@@ -150,3 +150,18 @@ def test_top_produtos_pais_inexistente_retorna_none(dados_exemplo):
     df_limpo, _, _ = dados_exemplo
 
     assert top_produtos(limite=5, pais="Brazil", df=df_limpo) is None
+
+def test_kpis_e_cancelamento_com_base_vazia(dados_exemplo):
+    df_vazio = dados_exemplo[0].iloc[0:0]
+
+    assert obter_kpis_gerais(df_vazio) == {
+        "faturamento_total": 0.0,
+        "total_pedidos": 0,
+        "ticket_medio": 0.0,
+    }
+    assert taxa_cancelamento(df_vazio, 0, 0.0) == {
+        "pedidos_validos": 0,
+        "pedidos_cancelados": 0,
+        "taxa_cancelamento_percentual": 0.0,
+        "valor_total_cancelado": 0.0,
+    }
